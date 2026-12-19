@@ -21,6 +21,8 @@ ENV PORT 3735
 
 WORKDIR ${BASE_DIR}
 
+COPY --from=ghcr.io/astral-sh/uv:0.13.12 /uv /usr/local/bin/uv
+
 # OS packages and deps installation
 # hadolint ignore=DL3008,SC2086
 RUN set -eux; \
@@ -33,7 +35,14 @@ RUN set -eux; \
     # Download Etebase and install dependencies
     git clone --depth=1 --branch=${ETE_VERSION} "${ETE_REPO}" "${BASE_DIR}"; \
     /usr/local/bin/python -m pip install --no-cache-dir --progress-bar off --upgrade pip; \
-    pip install --no-cache-dir --progress-bar off -r "${BASE_DIR}/requirements.txt" "psycopg2-binary" "python-ldap"; \
+    if [ -f "${BASE_DIR}/uv.lock" ]; then \
+        # --inexact: an exact sync would uninstall pip, still needed below
+        UV_PROJECT_ENVIRONMENT=/usr/local UV_PYTHON=/usr/local/bin/python UV_PYTHON_DOWNLOADS=never \
+            uv sync --locked --no-dev --no-install-project --inexact --no-cache; \
+    else \
+        pip install --no-cache-dir --progress-bar off -r "${BASE_DIR}/requirements.txt"; \
+    fi; \
+    pip install --no-cache-dir --progress-bar off "psycopg2-binary" "python-ldap"; \
     # Remove packages no longer required by the base image
     apt-get remove --purge -y ${BUILD_DEPS}; \
     apt-get autoremove --purge -y; \
